@@ -42,8 +42,7 @@ public final class MainActivity extends Activity {
         page.addView(subtitle, subtitleParams);
 
         TextView status = new TextView(this);
-        status.setText("项目骨架已就绪
-音源导入与播放功能正在开发中");
+        status.setText("项目骨架已就绪" + System.lineSeparator() + "音源导入与播放功能正在开发中");
         status.setTextColor(Color.rgb(67, 77, 96));
         status.setTextSize(16);
         status.setGravity(Gravity.CENTER);
