@@ -175,7 +175,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         for (int i = 0; i < names.length; i++) {
             int selected = i; LinearLayout item = column(); item.setTag("tab-" + i); item.setGravity(Gravity.CENTER); item.setMinimumHeight(dp(68));
             int color = tab == i ? ui.accent : ui.secondary; item.addView(ui.image(icons[i],color),new LinearLayout.LayoutParams(dp(27),dp(27))); gap(item,4);
-            item.addView(ui.text(names[i],16,color,tab == i)); item.setContentDescription(names[i]); item.setSelected(tab == i);
+            TextView caption = ui.text(names[i],16,color,tab == i); caption.setGravity(Gravity.CENTER); item.addView(caption);
+            item.setContentDescription(names[i]); item.setSelected(tab == i);
             item.setBackground(ui.ripple(Color.TRANSPARENT,12)); item.setOnClickListener(v -> { tab = selected; libraryDetail = ""; render(); });
             tabs.addView(item,new LinearLayout.LayoutParams(0,-2,1));
         }
