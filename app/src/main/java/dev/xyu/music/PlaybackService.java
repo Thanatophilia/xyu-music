@@ -37,12 +37,14 @@ public final class PlaybackService extends MediaSessionService {
     public ExoPlayer player;
     public Track current;
     public String message = "导入音源，开始聆听";
+    public String coverUrl = "";
     public String lyricStatus = "";
     public String lyric = "";
     public List<Lyrics.Line> lyricLines = new ArrayList<>();
     private MediaSession session;
     private long resolution;
     private boolean resolving;
+    private final PlayOrder order = new PlayOrder();
 
     @Override public void onCreate() {
         super.onCreate();
@@ -55,10 +57,17 @@ public final class PlaybackService extends MediaSessionService {
         player.setWakeMode(C.WAKE_MODE_LOCAL);
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
-                if (state == Player.STATE_ENDED) next(1);
+                if (state == Player.STATE_ENDED && !resolving) advance(1, true);
                 changed();
             }
-            @Override public void onIsPlayingChanged(boolean playing) { changed(); }
+            @Override public void onIsPlayingChanged(boolean playing) {
+                if (!resolving && player.getPlayerError() == null && player.getPlaybackState() != Player.STATE_ENDED)
+                    message = playing ? "正在播放" : "已暂停";
+                changed();
+            }
+            @Override public void onPlaybackSuppressionReasonChanged(int reason) {
+                if (reason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) message = "播放暂时中断"; changed();
+            }
             @Override public void onPlayerError(PlaybackException error) { message = "播放失败：" + error.getErrorCodeName(); changed(); }
         });
         ForwardingPlayer controls = new ForwardingPlayer(player) {
@@ -107,9 +116,10 @@ public final class PlaybackService extends MediaSessionService {
             changed(); return;
         }
         enqueue(track);
+        order.selected(track.key());
         startService(new Intent(this, PlaybackService.class));
         long request = ++resolution;
-        resolving = true; current = track; lyric = ""; lyricLines.clear(); lyricStatus = "正在获取歌词…";
+        resolving = true; current = track; coverUrl = track.info.optString("img"); lyric = ""; lyricLines.clear(); lyricStatus = "正在获取歌词…";
         player.stop(); player.clearMediaItems();
         message = "正在解析：" + track.title(); changed();
         try {
@@ -128,24 +138,52 @@ public final class PlaybackService extends MediaSessionService {
                 String url = value instanceof JSONObject ? ((JSONObject) value).optString("url") : String.valueOf(value);
                 okhttp3.HttpUrl parsed = okhttp3.HttpUrl.parse(url);
                 if (parsed == null) { message = "音源未返回有效的 HTTP 播放地址"; changed(); return; }
-                MediaMetadata metadata = new MediaMetadata.Builder().setTitle(track.title()).setArtist(track.artist()).build();
+                MediaMetadata.Builder meta = new MediaMetadata.Builder().setTitle(track.title()).setArtist(track.artist());
+                if (okhttp3.HttpUrl.parse(coverUrl) != null) meta.setArtworkUri(android.net.Uri.parse(coverUrl));
+                MediaMetadata metadata = meta.build();
                 player.setMediaItem(new MediaItem.Builder().setMediaId(track.key()).setUri(url).setMediaMetadata(metadata).build());
                 player.prepare(); player.play();
                 message = "正在播放"; changed();
                 loadLyric(track, request);
+                loadCover(track, request);
             });
         } catch (Exception e) { resolving = false; message = "解析失败：" + e.getMessage(); changed(); }
     }
     public void toggle() {
         if (resolving) { resolution++; resolving = false; message = "已取消解析"; changed(); return; }
+        if (player.getPlayerError() != null && current != null) { play(current); return; }
+        if (player.getPlaybackState() == Player.STATE_ENDED) player.seekTo(0);
         if (player.getMediaItemCount() == 0) { if (current != null) play(current); else if (!queue.isEmpty()) play(queue.get(0)); }
         else if (player.isPlaying()) player.pause(); else player.play();
     }
-    public void next(int direction) {
-        if (queue.isEmpty()) return;
-        int index = -1;
-        if (current != null) for (int i = 0; i < queue.size(); i++) if (queue.get(i).key().equals(current.key())) index = i;
-        play(queue.get(Math.floorMod(index + direction, queue.size())));
+    public void next(int direction) { advance(direction, false); }
+    private void advance(int direction, boolean automatic) {
+        List<String> keys = new ArrayList<>(); for (Track track : queue) keys.add(track.key());
+        String next = order.next(keys, current == null ? null : current.key(), direction, automatic, library.playMode());
+        if (next == null) { player.pause(); message = "播放队列已结束"; changed(); return; }
+        if (current != null && next.equals(current.key()) && player.getMediaItemCount() > 0) {
+            player.seekTo(0); player.play(); message = "正在播放"; changed(); return;
+        }
+        for (Track track : queue) if (track.key().equals(next)) { play(track); return; }
+    }
+    public void setMode(String mode) { library.playMode(mode); order.reset(); if (current != null) order.selected(current.key()); changed(); }
+    public void reloadLibrary() { queue.clear(); queue.addAll(library.tracks("queue")); order.reset(); changed(); }
+    public void replaceQueue(List<Track> tracks) {
+        queue.clear(); order.reset();
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (Track track : tracks) if (keys.add(track.key())) queue.add(track);
+        library.saveTracks("queue", queue);
+        if (!queue.isEmpty()) play(queue.get(0)); else changed();
+    }
+    private void loadCover(Track track, long request) {
+        if (!coverUrl.isEmpty() || !runtime.supports(track.source, "pic")) return;
+        try {
+            runtime.request(track.source, "pic", new JSONObject().put("musicInfo", track.info), (value, error) -> {
+                if (request != resolution || error != null) return;
+                String url = value instanceof JSONObject ? ((JSONObject) value).optString("url") : String.valueOf(value);
+                if (okhttp3.HttpUrl.parse(url) != null) { coverUrl = url; changed(); }
+            });
+        } catch (Exception ignored) { }
     }
     private void loadLyric(Track track, long request) {
         if (runtime.supports(track.source, "lyric")) {

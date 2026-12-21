@@ -62,8 +62,8 @@ public class PlaybackTest {
             Track first = new Track("local",new JSONObject().put("songmid","one").put("name","测试曲目一").put("singer","XYU"));
             Track second = new Track("local",new JSONObject().put("songmid","two").put("name","测试曲目二").put("singer","XYU"));
             JSONObject source = new JSONObject().put("id","fixture").put("name","测试音源").put("rawScript",
-                    "lx.on('request',async()=> 'http://127.0.0.1:" + server.getLocalPort() + "/audio.wav');"
-                    + "lx.send('inited',{sources:{local:{name:'测试',type:'music',actions:['musicUrl'],qualitys:[]}}});");
+                    "lx.on('request',async({action})=>action==='lyric'?{lyric:'[00:01]第一行\\n[00:05]第二行\\n[00:10]第三行'}:'http://127.0.0.1:" + server.getLocalPort() + "/audio.wav');"
+                    + "lx.send('inited',{sources:{local:{name:'测试',type:'music',actions:['musicUrl','lyric'],qualitys:[]}}});");
             main(() -> {
                 player.observe(() -> { if (player.runtime.ready) ready.countDown(); });
                 player.activate(source);
@@ -84,10 +84,30 @@ public class PlaybackTest {
             MediaController controller = future.get().get(10,TimeUnit.SECONDS);
             try {
                 main(() -> { assertTrue(player.player.getDuration() >= 29000); player.toggle(); assertFalse(player.player.getPlayWhenReady()); player.player.seekTo(5000); assertEquals(5000,player.player.getCurrentPosition()); });
+                CountDownLatch lyricsReady = new CountDownLatch(1);
+                main(() -> { player.observe(() -> { if (player.lyricLines.size() == 3) lyricsReady.countDown(); }); if (player.lyricLines.size() == 3) lyricsReady.countDown(); });
+                assertTrue(lyricsReady.await(5,TimeUnit.SECONDS));
+                main(() -> { ((MainActivity)activity).showPlayer(); }); instrumentation.waitForIdleSync();
+                main(() -> {
+                    android.widget.TextView line = findText(activity.getWindow().getDecorView(),"第三行"); assertNotNull(line); line.performClick();
+                    assertEquals(10000,player.player.getCurrentPosition()); player.setMode("single");
+                });
+                instrumentation.waitForIdleSync();
+                try (android.os.ParcelFileDescriptor descriptor = instrumentation.getUiAutomation().executeShellCommand("screencap -p /data/local/tmp/xyu-player.png");
+                     java.io.FileInputStream input = new java.io.FileInputStream(descriptor.getFileDescriptor())) { while (input.read() != -1) { } }
+                java.io.File images = new java.io.File(context.getExternalFilesDir(null),"screenshots"); images.mkdirs();
+                android.graphics.Bitmap page = instrumentation.getUiAutomation().takeScreenshot();
+                if (page != null) try (java.io.FileOutputStream file = new java.io.FileOutputStream(new java.io.File(images,"player.png"))) { page.compress(android.graphics.Bitmap.CompressFormat.PNG,100,file); page.recycle(); }
                 main(() -> activity.moveTaskToBack(true));
                 main(controller::seekToNext);
                 assertTrue("媒体切歌失败：" + player.message,switched.await(15,TimeUnit.SECONDS));
                 main(() -> { assertEquals(second.key(),player.current.key()); player.player.pause(); });
+                CountDownLatch ended = new CountDownLatch(1);
+                main(() -> {
+                    player.setMode("sequence"); player.observe(() -> { if (player.player.getPlaybackState() == Player.STATE_ENDED) ended.countDown(); });
+                    player.player.seekTo(player.player.getDuration()); player.player.play();
+                });
+                assertTrue(ended.await(5,TimeUnit.SECONDS)); main(() -> { assertEquals(second.key(),player.current.key()); assertFalse(player.player.getPlayWhenReady()); });
                 instrumentation.waitForIdleSync();
                 java.io.File dir = new java.io.File(context.getExternalFilesDir(null),"screenshots"); dir.mkdirs();
                 android.graphics.Bitmap image = instrumentation.getUiAutomation().takeScreenshot();
@@ -96,6 +116,14 @@ public class PlaybackTest {
                 }
             } finally { main(controller::release); }
             responder.join(1000);
-        } finally { main(() -> { context.unbindService(connection); service.get().activate(null); activity.finish(); }); }
+        } finally { main(() -> { context.unbindService(connection); service.get().activate(null); service.get().setMode("sequence"); activity.finish(); }); }
+    }
+    private android.widget.TextView findText(android.view.View view,String value) {
+        if (view instanceof android.widget.TextView && ((android.widget.TextView)view).getText().toString().equals(value)) return (android.widget.TextView)view;
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup)view;
+            for (int i = 0; i < group.getChildCount(); i++) { android.widget.TextView found = findText(group.getChildAt(i),value); if (found != null) return found; }
+        }
+        return null;
     }
 }

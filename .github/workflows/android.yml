@@ -99,6 +99,8 @@ jobs:
           disable-animations: true
           script: |
             gradle connectedDebugAndroidTest assemblePreview
+            mkdir -p screenshots
+            adb pull /data/local/tmp/xyu-player.png screenshots/player.png
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n dev.xyu.music/.MainActivity
             sleep 2
