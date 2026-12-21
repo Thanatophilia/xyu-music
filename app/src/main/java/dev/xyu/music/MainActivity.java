@@ -43,7 +43,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
-public final class MainActivity extends Activity implements PlaybackService.Observer {
+public final class MainActivity extends androidx.activity.ComponentActivity implements PlaybackService.Observer {
     private static final int INK = Color.rgb(29,42,43), MUTED = Color.rgb(110,125,123), GREEN = Color.rgb(36,120,103);
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newFixedThreadPool(2);
@@ -62,6 +62,9 @@ public final class MainActivity extends Activity implements PlaybackService.Obse
     private LinearLayout body, list;
     private TextView miniTitle, miniStatus;
     private boolean playerOpen;
+    private final androidx.activity.OnBackPressedCallback playerBack = new androidx.activity.OnBackPressedCallback(false) {
+        @Override public void handleOnBackPressed() { playerOpen = false; render(); }
+    };
     private PlayerPage playerPage;
     private String exportText;
     private String openedPlaylist = "";
@@ -77,7 +80,7 @@ public final class MainActivity extends Activity implements PlaybackService.Obse
         @Override public void onServiceDisconnected(ComponentName name) { service = null; render(); }
     };
     @Override protected void onCreate(Bundle state) {
-        super.onCreate(state); alive = true; library = new Library(this);
+        super.onCreate(state); getOnBackPressedDispatcher().addCallback(this,playerBack); alive = true; library = new Library(this);
         searchSource = library.searchSource();
         if (state != null) { tab = state.getInt("tab"); query = state.getString("query", ""); playerOpen = state.getBoolean("playerOpen"); }
         bound = bindService(new Intent(this,PlaybackService.class).setAction("dev.xyu.music.BIND"),connection,BIND_AUTO_CREATE);
@@ -112,6 +115,7 @@ public final class MainActivity extends Activity implements PlaybackService.Obse
     private void toast(String value) { Toast.makeText(this,value,Toast.LENGTH_SHORT).show(); }
     private void render() {
         if (!alive) return;
+        playerBack.setEnabled(playerOpen);
         if (searchInput != null) query = searchInput.getText().toString();
         LinearLayout root = column(); root.setBackgroundColor(Color.rgb(246,247,240));
         root.setPadding(dp(20),dp(12),dp(20),dp(12));
@@ -503,9 +507,6 @@ public final class MainActivity extends Activity implements PlaybackService.Obse
     void showPlayer() {
         if (service == null || service.current == null) { toast("先选一首歌吧"); return; }
         playerOpen = true; render();
-    }
-    @Override public void onBackPressed() {
-        if (playerOpen) { playerOpen = false; render(); } else super.onBackPressed();
     }
     private void updatePlayer() {
         if (service == null) return;
