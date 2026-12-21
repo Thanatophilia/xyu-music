@@ -42,14 +42,12 @@ public final class PlayerPage extends LinearLayout {
         super(context); this.service = service; setOrientation(VERTICAL);
         LinearLayout top = row(); top.addView(button("收起",close)); TextView heading = text("正在播放",17,INK,true); heading.setGravity(Gravity.CENTER);
         top.addView(heading,new LayoutParams(0,-2,1)); top.addView(button("队列",queue)); addView(top); gap(10);
-        ScrollView details = new ScrollView(context); LinearLayout intro = new LinearLayout(context); intro.setOrientation(VERTICAL); intro.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout art = row(); art.setGravity(Gravity.CENTER); cover = new ImageView(context); cover.setScaleType(ImageView.ScaleType.CENTER_CROP); cover.setContentDescription("歌曲封面"); cover.setBackground(background(Color.rgb(225,236,226)));
+        LinearLayout art = row(); art.setGravity(Gravity.CENTER); cover = new ImageView(context); cover.setScaleType(ImageView.ScaleType.FIT_CENTER); cover.setContentDescription("歌曲封面"); cover.setBackground(background(Color.rgb(225,236,226)));
         placeholder = text("♪",48,GREEN,true); placeholder.setGravity(Gravity.CENTER); placeholder.setBackground(background(Color.rgb(225,236,226)));
-        art.addView(cover,new LayoutParams(dp(180),dp(180))); art.addView(placeholder,new LayoutParams(dp(180),dp(180))); cover.setVisibility(GONE); intro.addView(art);
-        title = text("",23,INK,true); title.setGravity(Gravity.CENTER); title.setPadding(0,dp(12),0,0); intro.addView(title);
-        artist = text("",13,MUTED,false); artist.setGravity(Gravity.CENTER); intro.addView(artist);
-        status = text("",12,MUTED,false); status.setGravity(Gravity.CENTER); intro.addView(status);
-        details.addView(intro); addView(details,new LayoutParams(-1,0,1));
+        art.addView(cover,new LayoutParams(dp(180),-1)); art.addView(placeholder,new LayoutParams(dp(180),-1)); cover.setVisibility(GONE); addView(art,new LayoutParams(-1,0,1));
+        title = text("",23,INK,true); title.setGravity(Gravity.CENTER); title.setMaxLines(2); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setPadding(0,dp(8),0,0); addView(title);
+        artist = text("",13,MUTED,false); artist.setGravity(Gravity.CENTER); artist.setMaxLines(1); artist.setEllipsize(android.text.TextUtils.TruncateAt.END); addView(artist);
+        status = text("",12,MUTED,false); status.setGravity(Gravity.CENTER); status.setMaxLines(1); status.setEllipsize(android.text.TextUtils.TruncateAt.END); addView(status);
         position = text("",12,MUTED,false); position.setGravity(Gravity.CENTER); addView(position);
         seek = new SeekBar(context); seek.setContentDescription("播放进度"); seek.setMax(1000); addView(seek);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
