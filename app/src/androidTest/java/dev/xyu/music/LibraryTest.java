@@ -31,4 +31,16 @@ public class LibraryTest {
         library.saveTracks("test-queue", Collections.singletonList(track));
         assertEquals(track.key(), library.tracks("test-queue").get(0).key());
     }
+
+    @Test public void searchHistoryIsDeduplicatedAndBoundedAndPlatformPersists() {
+        Library library = new Library(InstrumentationRegistry.getInstrumentation().getTargetContext());
+        library.clearHistory();
+        for (int i = 0; i < 15; i++) library.rememberSearch("query-" + i);
+        library.rememberSearch(" query-10 ");
+        assertEquals(12,library.history().size()); assertEquals("query-10",library.history().get(0));
+        assertEquals(1,java.util.Collections.frequency(library.history(),"query-10"));
+        library.searchSource("tx"); assertEquals("tx",library.searchSource());
+        library.searchSource("invalid"); assertEquals("tx",library.searchSource());
+        library.searchSource("wy"); library.clearHistory(); assertTrue(library.history().isEmpty());
+    }
 }

@@ -88,4 +88,27 @@ public final class Library {
     }
     public String quality() { return prefs.getString("quality", "128k"); }
     public void quality(String quality) { prefs.edit().putString("quality", quality).apply(); }
+
+    public String searchSource() {
+        String source = prefs.getString("searchSource", "wy");
+        return SearchRepository.validSource(source) ? source : "wy";
+    }
+    public void searchSource(String source) {
+        if (SearchRepository.validSource(source)) prefs.edit().putString("searchSource", source).apply();
+    }
+    public List<String> history() {
+        List<String> values = new ArrayList<>();
+        try {
+            JSONArray items = new JSONArray(prefs.getString("searchHistory", "[]"));
+            for (int i = 0; i < items.length(); i++) if (!items.optString(i).isEmpty()) values.add(items.optString(i));
+        } catch (Exception ignored) { }
+        return values;
+    }
+    public void rememberSearch(String query) {
+        query = query.trim(); if (query.isEmpty()) return;
+        List<String> values = history(); values.remove(query); values.add(0, query);
+        if (values.size() > 12) values = values.subList(0, 12);
+        prefs.edit().putString("searchHistory", new JSONArray(values).toString()).apply();
+    }
+    public void clearHistory() { prefs.edit().remove("searchHistory").apply(); }
 }
