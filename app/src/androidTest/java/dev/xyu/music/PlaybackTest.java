@@ -84,6 +84,7 @@ public class PlaybackTest {
             MediaController controller = future.get().get(10,TimeUnit.SECONDS);
             try {
                 main(() -> { assertTrue(player.player.getDuration() >= 29000); player.toggle(); assertFalse(player.player.getPlayWhenReady()); player.player.seekTo(5000); assertEquals(5000,player.player.getCurrentPosition()); });
+                main(() -> activity.moveTaskToBack(true));
                 main(controller::seekToNext);
                 assertTrue("媒体切歌失败：" + player.message,switched.await(15,TimeUnit.SECONDS));
                 main(() -> { assertEquals(second.key(),player.current.key()); player.player.pause(); });

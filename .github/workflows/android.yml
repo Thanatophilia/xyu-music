@@ -81,7 +81,11 @@ jobs:
           disable-animations: true
           script: |
             gradle connectedDebugAndroidTest
-            adb pull /sdcard/Android/data/dev.xyu.music/files/screenshots screenshots
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -n dev.xyu.music/.MainActivity
+            sleep 2
+            mkdir -p screenshots
+            adb exec-out screencap -p > screenshots/home.png
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
