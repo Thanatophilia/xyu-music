@@ -107,6 +107,7 @@ public final class PlaybackService extends MediaSessionService {
             changed(); return;
         }
         enqueue(track);
+        startService(new Intent(this, PlaybackService.class));
         long request = ++resolution;
         resolving = true; current = track; lyric = ""; lyricLines.clear(); lyricStatus = "正在获取歌词…";
         player.stop(); player.clearMediaItems();
