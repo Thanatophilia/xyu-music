@@ -1,27 +1,46 @@
 # XYU Music
 
-一款面向个人使用的安卓音乐播放器，目标是兼容洛雪音乐移动端的可导入音源脚本。
+面向个人使用的开源安卓音乐播放器，可导入洛雪音乐移动端格式的音源脚本。Android 8.0 及以上，首版为功能验证版本。
 
-## 当前进度
+## 首版功能
 
-当前仓库包含可云端构建的 Android 项目骨架。播放器界面、洛雪音源脚本运行环境、歌曲搜索与播放、队列、收藏和歌词仍在开发计划中；本版本尚不能导入音源或播放音乐。
+- 搜索网易云歌曲元数据，并把歌曲信息交给用户导入的音源解析播放地址。
+- 从文件或 HTTP / HTTPS 网址导入 .js 音源；支持启用、停用、删除及首选音质。
+- 使用 Media3 播放，支持后台播放、媒体通知、播放暂停、上一首、下一首和进度拖动。
+- 播放队列和本地收藏持久保存。
+- 支持 LRC 歌词同步；优先向声明 lyric 能力的音源请求歌词，网易云歌曲可回退到歌词服务。
+- 其他平台可录入 source、songmid、name 等歌曲 JSON 信息后加入队列。
 
-## 云端构建
+应用不会附带第三方音源脚本或音乐资源。播放是否成功取决于音源支持的平台、接口状态和返回地址的可用性。当前只提供网易云搜索；其他平台搜索、独立歌单、封面展示和下载尚未实现。当前未承诺兼容所有洛雪脚本。
 
-GitHub Actions 会在推送到 main、创建或更新 Pull Request，以及手动触发时构建 Debug APK。成功后可在对应 Actions 运行页的 Artifacts 中下载 xyu-music-debug-apk。
+## 使用
+
+1. 在 Actions 的 Android build 运行页下载 xyu-music-debug-apk 构建产物，解压后安装 app-debug.apk。
+2. 打开「音源」，从可信的提供方获取 .js 脚本并导入，等待显示「音源已就绪」。
+3. 在「搜索」搜索歌曲，点击播放；可收藏歌曲或加入播放队列。
+4. 点击底部歌曲区域展开进度与歌词，右上角可管理播放队列。
+
+Debug APK 使用测试签名。不同云端构建的测试签名可能变化；无法覆盖安装时，请先导出需要保留的数据或保留原安装，不要直接卸载以免丢失收藏。当前尚未提供数据导出，长期使用前需要稳定签名版本。
+
+## 云端验证
+
+推送到 main、Pull Request 或手动触发都会运行 Java 单元测试、Android Lint、脚本桥接测试并构建 APK。随后在 Android 29 模拟器运行脚本接口与存储测试。APK 与测试报告上传到 Actions 的 Artifacts。
 
 ## 本地构建
 
-需要 JDK 17、Android SDK 36 和 Gradle 8.13。执行 gradle assembleDebug 后，APK 位于 app/build/outputs/apk/debug/app-debug.apk。
+需要 JDK 17、Android SDK 36 和 Gradle 8.13：
 
-## 计划
+```sh
+gradle testDebugUnitTest lintDebug assembleDebug
+node --test tests/runtime.test.cjs
+```
 
-1. 建立播放器界面与后台播放服务，支持锁屏和通知栏控制。
-2. 实现洛雪移动端音源脚本导入、管理和兼容层。
-3. 接入搜索、播放队列、收藏与歌词，并完善错误提示。
+## 项目结构
 
-项目不会内置第三方音源脚本或音乐资源。请只导入你有权使用的音源，并遵守其提供方的条款。
+界面由 MainActivity 管理；PlaybackService 负责播放队列和媒体会话；SourceRuntime 为导入的脚本建立独立的受限 WebView；HttpTools 和 CryptoBridge 提供脚本允许使用的网络与工具接口。Library 保存个人数据；SearchRepository 提供搜索与歌词。
+
+脚本兼容范围、限制与排查方式见 [插件兼容说明](docs/plugin-compatibility.md)。贡献时请保持音源脚本与搜索适配器分离，避免将第三方脚本或凭据提交到仓库。
 
 ## 许可证
 
-本项目采用 Apache-2.0 许可证，详见 LICENSE。
+Apache-2.0，详见 LICENSE；依赖声明见 THIRD_PARTY_NOTICES.md。
