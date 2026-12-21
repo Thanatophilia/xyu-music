@@ -79,10 +79,19 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: gradle connectedDebugAndroidTest
+          script: |
+            gradle connectedDebugAndroidTest
+            adb pull /sdcard/Android/data/dev.xyu.music/files/screenshots screenshots
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: android-test-reports
           path: app/build/reports/androidTests/
+
+      - name: Upload app screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-screenshots
+          path: screenshots/
