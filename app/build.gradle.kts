@@ -13,6 +13,30 @@ android {
         versionCode = 2
         versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resValue("string", "app_name", "XYU Music")
+    }
+
+    val keyPath = System.getenv("XYU_KEYSTORE_FILE")
+    val signingPassword = System.getenv("XYU_KEYSTORE_PASSWORD")
+    val stableSigning = if (!keyPath.isNullOrBlank() && !signingPassword.isNullOrBlank()) {
+        signingConfigs.create("stable") {
+            storeFile = file(keyPath)
+            storePassword = signingPassword
+            keyAlias = "xyu_music"
+            keyPassword = signingPassword
+        }
+    } else null
+    buildTypes {
+        getByName("debug") {
+            if (stableSigning != null) signingConfig = stableSigning
+        }
+        create("preview") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            matchingFallbacks += listOf("debug")
+            resValue("string", "app_name", "XYU Music 预览")
+        }
     }
 
     compileOptions {

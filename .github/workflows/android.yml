@@ -31,13 +31,31 @@ jobs:
         with:
           gradle-version: '8.13'
 
+      - name: Restore stable signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.XYU_ANDROID_KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/xyu.keystore"
+            echo "XYU_KEYSTORE_FILE=$RUNNER_TEMP/xyu.keystore" >> "$GITHUB_ENV"
+          fi
+
       - name: Test, lint and build debug APK
         env:
           CI: 'true'
-        run: gradle testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+          XYU_KEYSTORE_PASSWORD: ${{ secrets.XYU_ANDROID_KEYSTORE_PASSWORD }}
+        run: gradle testDebugUnitTest lintDebug assembleDebug assemblePreview assembleDebugAndroidTest
 
       - name: Test script bridge
         run: node --test tests/runtime.test.cjs
+
+      - name: Upload preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: xyu-music-preview-apk
+          path: app/build/outputs/apk/preview/app-preview.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
@@ -80,12 +98,17 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
-            gradle connectedDebugAndroidTest
+            gradle connectedDebugAndroidTest assemblePreview
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n dev.xyu.music/.MainActivity
             sleep 2
             mkdir -p screenshots
             adb exec-out screencap -p > screenshots/home.png
+            adb install -r app/build/outputs/apk/preview/app-preview.apk
+            adb shell am start -W -n dev.xyu.music.preview/dev.xyu.music.MainActivity
+            sleep 2
+            adb shell pidof dev.xyu.music.preview
+            adb exec-out screencap -p > screenshots/preview.png
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4
