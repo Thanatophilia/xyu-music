@@ -525,6 +525,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     }
     private void play(Track track) {
         if (service == null) { toast("播放器尚未就绪"); return; }
+        if (!service.runtime.ready) { toast("请先启用音源"); return; }
+        if (!service.runtime.supports(track.source,"musicUrl")) { toast("当前音源不支持 " + SearchRepository.name(track.source)); return; }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},101);
         service.play(track); updatePlayer();
@@ -552,7 +554,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         if (miniTitle == null || mini == null) return;
         mini.setVisibility(service.current == null ? View.GONE : View.VISIBLE);
         if (service.current == null) return;
-        miniTitle.setText(service.current.title()); miniStatus.setText(service.current.artist()); miniStatus.setVisibility(service.current.artist().isEmpty() ? View.GONE : View.VISIBLE);
+        miniTitle.setText(service.current.title());
+        boolean notice = service.resolving() || service.player.getPlayerError() != null || service.player.getMediaItemCount() == 0;
+        String subtitle = notice ? service.message : service.current.artist(); miniStatus.setText(subtitle); miniStatus.setVisibility(subtitle.isEmpty() ? View.GONE : View.VISIBLE);
         String action = service.resolving() ? "取消解析" : service.player.isPlaying() ? "暂停" : "播放";
         miniToggle.setImageDrawable(ui.icon(service.resolving() ? "close" : service.player.isPlaying() ? "pause" : "play",INK)); miniToggle.setContentDescription(action); miniToggle.setTooltipText(action);
         String key = service.current.key() + "\n" + service.coverUrl;
