@@ -98,6 +98,11 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
+            adb root
+            adb wait-for-device
+            adb shell settings put secure user_setup_complete 1
+            sleep 1
+            adb shell cmd uimode night no | grep -q 'Night mode: no'
             gradle connectedDebugAndroidTest assemblePreview
             mkdir -p screenshots
             adb pull /data/local/tmp/xyu-player.png screenshots/player.png
@@ -115,12 +120,18 @@ jobs:
             sleep 2
             adb shell pidof dev.xyu.music.preview
             adb exec-out screencap -p > screenshots/preview.png
-            adb shell cmd uimode night yes
+            adb shell cmd uimode night yes | tee screenshots/night-mode.txt
+            adb shell dumpsys uimode > screenshots/uimode-state.txt
+            adb shell settings get secure user_setup_complete > screenshots/setup-complete.txt
+            adb shell logcat -d -s UiModeManager > screenshots/uimode-log.txt
+            grep -q 'Night mode: yes' screenshots/night-mode.txt
             adb shell am force-stop dev.xyu.music.preview
             adb shell am start -W -n dev.xyu.music.preview/dev.xyu.music.MainActivity
             sleep 2
+            adb shell pidof dev.xyu.music.preview
             adb exec-out screencap -p > screenshots/dark.png
-            adb shell cmd uimode night no
+            if cmp -s screenshots/preview.png screenshots/dark.png; then echo 'Night-mode screenshot matches the light-mode screenshot; dark theme was not applied.' >&2; exit 1; fi
+            adb shell cmd uimode night no | grep -q 'Night mode: no'
             adb shell am force-stop dev.xyu.music.preview
             adb shell am start -W -n dev.xyu.music.preview/dev.xyu.music.MainActivity
             adb shell settings put system font_scale 1.3
