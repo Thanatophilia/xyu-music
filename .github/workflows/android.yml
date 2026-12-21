@@ -98,6 +98,8 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: |
+            adb root
+            adb wait-for-device
             adb shell settings put secure user_setup_complete 1
             sleep 1
             adb shell cmd uimode night no | grep -q 'Night mode: no'
