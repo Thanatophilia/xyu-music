@@ -115,16 +115,14 @@ jobs:
             sleep 2
             adb shell pidof dev.xyu.music.preview
             adb exec-out screencap -p > screenshots/preview.png
-            adb shell cmd uimode night yes
             adb shell settings put secure ui_night_mode 2
+            adb shell cmd uimode night yes
             adb shell am force-stop dev.xyu.music.preview
             adb shell am start -W -n dev.xyu.music.preview/dev.xyu.music.MainActivity
             sleep 2
+            adb shell pidof dev.xyu.music.preview
             adb exec-out screencap -p > screenshots/dark.png
-            if cmp -s screenshots/preview.png screenshots/dark.png; then
-              echo 'Night-mode screenshot matches the light-mode screenshot; dark theme was not applied.' >&2
-              exit 1
-            fi
+            if cmp -s screenshots/preview.png screenshots/dark.png; then echo 'Night-mode screenshot matches the light-mode screenshot; dark theme was not applied.' >&2; exit 1; fi
             adb shell cmd uimode night no
             adb shell settings put secure ui_night_mode 1
             adb shell am force-stop dev.xyu.music.preview
