@@ -101,6 +101,10 @@ jobs:
             gradle connectedDebugAndroidTest assemblePreview
             mkdir -p screenshots
             adb pull /data/local/tmp/xyu-player.png screenshots/player.png
+            adb pull /data/local/tmp/xyu-lyrics.png screenshots/lyrics.png
+            adb pull /data/local/tmp/xyu-library.png screenshots/library.png
+            adb pull /data/local/tmp/xyu-playlist.png screenshots/playlist.png
+            adb pull /data/local/tmp/xyu-sources.png screenshots/sources.png
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n dev.xyu.music/.MainActivity
             sleep 2
@@ -111,6 +115,14 @@ jobs:
             sleep 2
             adb shell pidof dev.xyu.music.preview
             adb exec-out screencap -p > screenshots/preview.png
+            adb shell cmd uimode night yes
+            sleep 2
+            adb exec-out screencap -p > screenshots/dark.png
+            adb shell cmd uimode night no
+            adb shell settings put system font_scale 1.3
+            sleep 2
+            adb exec-out screencap -p > screenshots/large-text.png
+            adb shell settings put system font_scale 1.0
       - name: Upload Android test reports
         if: always()
         uses: actions/upload-artifact@v4

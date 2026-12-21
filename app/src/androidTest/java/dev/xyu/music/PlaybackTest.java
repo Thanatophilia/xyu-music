@@ -38,6 +38,7 @@ public class PlaybackTest {
     @Test public void resolvesPlaysSeeksAndSwitchesFromMediaControls() throws Exception {
         android.app.Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Context context = instrumentation.getTargetContext();
+        context.getSharedPreferences("library",0).edit().clear().commit();
         android.app.Activity activity = instrumentation.startActivitySync(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         AtomicReference<PlaybackService> service = new AtomicReference<>(); CountDownLatch connected = new CountDownLatch(1);
         ServiceConnection connection = new ServiceConnection() {
@@ -62,11 +63,12 @@ public class PlaybackTest {
             Track first = new Track("local",new JSONObject().put("songmid","one").put("name","测试曲目一").put("singer","XYU"));
             Track second = new Track("local",new JSONObject().put("songmid","two").put("name","测试曲目二").put("singer","XYU"));
             JSONObject source = new JSONObject().put("id","fixture").put("name","测试音源").put("rawScript",
-                    "lx.on('request',async({action})=>action==='lyric'?{lyric:'[00:01]第一行\\n[00:05]第二行\\n[00:10]第三行'}:'http://127.0.0.1:" + server.getLocalPort() + "/audio.wav');"
+                    "/**\n * @name 测试音源\n * @version 1.0\n */\n" + "lx.on('request',async({action})=>action==='lyric'?{lyric:'[00:01]第一行\\n[00:05]第二行\\n[00:10]第三行'}:'http://127.0.0.1:" + server.getLocalPort() + "/audio.wav');"
                     + "lx.send('inited',{sources:{local:{name:'测试',type:'music',actions:['musicUrl','lyric'],qualitys:[]}}});");
+            JSONObject importedSource = player.library.importSource(source.getString("rawScript"));
             main(() -> {
                 player.observe(() -> { if (player.runtime.ready) ready.countDown(); });
-                player.activate(source);
+                player.activate(importedSource);
             }); assertTrue(ready.await(15,TimeUnit.SECONDS));
             CountDownLatch playing = new CountDownLatch(1); CountDownLatch switched = new CountDownLatch(1);
             main(() -> {
@@ -87,17 +89,31 @@ public class PlaybackTest {
                 CountDownLatch lyricsReady = new CountDownLatch(1);
                 main(() -> { player.observe(() -> { if (player.lyricLines.size() == 3) lyricsReady.countDown(); }); if (player.lyricLines.size() == 3) lyricsReady.countDown(); });
                 assertTrue(lyricsReady.await(5,TimeUnit.SECONDS));
+                player.library.toggleFavorite(first);
+                String playlist = player.library.createPlaylist("夜间漫步"); player.library.addToPlaylist(playlist,first); player.library.addToPlaylist(playlist,second);
                 main(() -> { ((MainActivity)activity).showPlayer(); }); instrumentation.waitForIdleSync();
+                snapshot(instrumentation,"player");
+                main(() -> {
+                    android.view.View lyricsButton = activity.getWindow().getDecorView().findViewWithTag("player-lyrics");
+                    assertNotNull(lyricsButton); lyricsButton.performClick();
+                }); instrumentation.waitForIdleSync();
                 main(() -> {
                     android.widget.TextView line = findText(activity.getWindow().getDecorView(),"第三行"); assertNotNull(line); line.performClick();
                     assertEquals(10000,player.player.getCurrentPosition()); player.setMode("single");
                 });
                 instrumentation.waitForIdleSync();
-                try (android.os.ParcelFileDescriptor descriptor = instrumentation.getUiAutomation().executeShellCommand("screencap -p /data/local/tmp/xyu-player.png");
-                     java.io.FileInputStream input = new java.io.FileInputStream(descriptor.getFileDescriptor())) { while (input.read() != -1) { } }
-                java.io.File images = new java.io.File(context.getExternalFilesDir(null),"screenshots"); images.mkdirs();
-                android.graphics.Bitmap page = instrumentation.getUiAutomation().takeScreenshot();
-                if (page != null) try (java.io.FileOutputStream file = new java.io.FileOutputStream(new java.io.File(images,"player.png"))) { page.compress(android.graphics.Bitmap.CompressFormat.PNG,100,file); page.recycle(); }
+                snapshot(instrumentation,"lyrics");
+                main(() -> activity.getWindow().getDecorView().findViewWithTag("player-close").performClick()); instrumentation.waitForIdleSync();
+                main(() -> activity.getWindow().getDecorView().findViewWithTag("tab-1").performClick()); instrumentation.waitForIdleSync();
+                snapshot(instrumentation,"library");
+                main(() -> {
+                    android.widget.TextView playlistName = findText(activity.getWindow().getDecorView(),"夜间漫步"); assertNotNull(playlistName);
+                    ((android.view.View)playlistName.getParent()).performClick();
+                }); instrumentation.waitForIdleSync(); snapshot(instrumentation,"playlist");
+                main(() -> ((MainActivity)activity).getOnBackPressedDispatcher().onBackPressed()); instrumentation.waitForIdleSync();
+                main(() -> activity.getWindow().getDecorView().findViewWithTag("tab-2").performClick()); instrumentation.waitForIdleSync();
+                main(() -> { assertEquals(first.key(),player.current.key()); assertFalse(player.player.getPlayWhenReady()); assertFalse(activity.isFinishing()); });
+                snapshot(instrumentation,"sources");
                 main(() -> activity.moveTaskToBack(true));
                 main(controller::seekToNext);
                 assertTrue("媒体切歌失败：" + player.message,switched.await(15,TimeUnit.SECONDS));
@@ -116,7 +132,11 @@ public class PlaybackTest {
                 }
             } finally { main(controller::release); }
             responder.join(1000);
-        } finally { main(() -> { context.unbindService(connection); service.get().activate(null); service.get().setMode("sequence"); activity.finish(); }); }
+        } finally { main(() -> { context.unbindService(connection); service.get().activate(null); service.get().setMode("sequence"); context.getSharedPreferences("library",0).edit().clear().commit(); activity.finish(); }); }
+    }
+    private void snapshot(android.app.Instrumentation instrumentation,String name) throws Exception {
+        try (android.os.ParcelFileDescriptor descriptor = instrumentation.getUiAutomation().executeShellCommand("screencap -p /data/local/tmp/xyu-" + name + ".png");
+             java.io.FileInputStream input = new java.io.FileInputStream(descriptor.getFileDescriptor())) { while (input.read() != -1) { } }
     }
     private android.widget.TextView findText(android.view.View view,String value) {
         if (view instanceof android.widget.TextView && ((android.widget.TextView)view).getText().toString().equals(value)) return (android.widget.TextView)view;
