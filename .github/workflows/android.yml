@@ -118,7 +118,11 @@ jobs:
             sleep 2
             adb shell pidof dev.xyu.music.preview
             adb exec-out screencap -p > screenshots/preview.png
-            adb shell cmd uimode night yes | grep -q 'Night mode: yes'
+            adb shell cmd uimode night yes | tee screenshots/night-mode.txt
+            adb shell dumpsys uimode > screenshots/uimode-state.txt
+            adb shell settings get secure user_setup_complete > screenshots/setup-complete.txt
+            adb shell logcat -d -s UiModeManager > screenshots/uimode-log.txt
+            grep -q 'Night mode: yes' screenshots/night-mode.txt
             adb shell am force-stop dev.xyu.music.preview
             adb shell am start -W -n dev.xyu.music.preview/dev.xyu.music.MainActivity
             sleep 2
