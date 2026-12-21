@@ -8,6 +8,7 @@
     <application
         android:allowBackup="false"
         android:label="XYU Music"
+        android:icon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:theme="@style/AppTheme">

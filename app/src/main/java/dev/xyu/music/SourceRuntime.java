@@ -149,16 +149,18 @@ public final class SourceRuntime {
                         case "cancel": { Call call = calls.remove(id); if (call != null) call.cancel(); break; }
                         case "http": {
                             if (calls.size() >= 16) { httpResult(current, id, "音源并发请求过多", null); break; }
-                            JSONObject options = value.optJSONObject("options");
-                            Call call = HttpTools.call(value.getString("url"), options == null ? new JSONObject() : options);
-                            calls.put(id, call);
-                            call.enqueue(new Callback() {
-                                @Override public void onFailure(Call call, IOException e) { httpResult(current, id, e.getMessage(), null); }
-                                @Override public void onResponse(Call call, Response response) {
-                                    try (Response received = response) { httpResult(current, id, null, HttpTools.response(received)); }
-                                    catch (Exception e) { httpResult(current, id, e.getMessage(), null); }
-                                }
-                            });
+                            try {
+                                JSONObject options = value.optJSONObject("options");
+                                Call call = HttpTools.call(value.getString("url"), options == null ? new JSONObject() : options);
+                                calls.put(id, call);
+                                call.enqueue(new Callback() {
+                                    @Override public void onFailure(Call call, IOException e) { httpResult(current, id, e.getMessage(), null); }
+                                    @Override public void onResponse(Call call, Response response) {
+                                        try (Response received = response) { httpResult(current, id, null, HttpTools.response(received)); }
+                                        catch (Exception e) { httpResult(current, id, e.getMessage(), null); }
+                                    }
+                                });
+                            } catch (Exception e) { httpResult(current, id, e.getMessage(), null); }
                             break;
                         }
                         case "error": {
