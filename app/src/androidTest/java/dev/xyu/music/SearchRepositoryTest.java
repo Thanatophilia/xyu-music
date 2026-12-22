@@ -50,6 +50,18 @@ public class SearchRepositoryTest {
         Track track = SearchRepository.parse("wy",body,1).tracks.get(0);
         assertEquals(11,track.info.getInt("songmid")); assertEquals(22,track.info.getInt("albumId")); assertEquals("02:05",track.info.getString("interval"));
     }
+    @Test public void discoveryParsesChartTracksAndNewAlbumMetadata() throws Exception {
+        JSONObject chart = json("{\"playlist\":{\"tracks\":[{\"id\":11,\"name\":\"热歌\",\"dt\":125000,\"ar\":[{\"name\":\"歌手\"}],\"al\":{\"id\":22,\"name\":\"专辑\",\"picUrl\":\"https://example.com/cover.jpg\"}}]}}");
+        Track track = DiscoveryRepository.parseTracks(chart).get(0);
+        assertEquals("热歌",track.title()); assertEquals("歌手",track.artist()); assertEquals(22,track.info.getInt("albumId"));
+        assertEquals("https://example.com/cover.jpg",track.info.getString("img")); assertEquals("02:05",track.info.getString("interval"));
+        String page = "<textarea id=\"song-list-pre-data\">[{\"id\":12,\"name\":\"页面曲目\",\"dt\":65000,\"ar\":[{\"name\":\"歌手\"}],\"al\":{\"id\":23,\"name\":\"专辑\"}}]</textarea>";
+        assertEquals("页面曲目",DiscoveryRepository.parseEmbeddedSongs(page).get(0).title());
+        JSONObject albums = json("{\"albums\":[{\"id\":22,\"name\":\"专辑\",\"picUrl\":\"https://example.com/cover.jpg\",\"publishTime\":1234,\"artists\":[{\"name\":\"歌手甲\"},{\"name\":\"歌手乙\"}]}]}");
+        DiscoveryRepository.Album album = DiscoveryRepository.parseAlbums(albums).get(0);
+        assertEquals("22",album.id); assertEquals("专辑",album.name); assertEquals("歌手甲 / 歌手乙",album.artist);
+        assertEquals("https://example.com/cover.jpg",album.cover);
+    }
     @Test public void emptyResultsAreSuccessfulButMalformedResultsFail() throws Exception {
         assertTrue(SearchRepository.parse("wy",json("{\"code\":200,\"result\":{\"songCount\":0}}"),1).tracks.isEmpty());
         try { SearchRepository.parse("tx",json("{\"code\":0}"),1); fail(); } catch (Exception expected) { assertTrue(expected.getMessage().contains("暂不可用")); }

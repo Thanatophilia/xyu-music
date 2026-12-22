@@ -107,6 +107,9 @@ public final class Ui {
             int saved = canvas.save(); canvas.translate(getBounds().left,getBounds().top); canvas.scale(getBounds().width()/24f,getBounds().height()/24f); paint.setStyle(Paint.Style.STROKE);
             switch (name) {
                 case "search": canvas.drawCircle(10.5f,10.5f,6.5f,paint); path(canvas,15,15,21,21); break;
+                case "discover": path(canvas,4,4,10,4,10,10,4,10,4,4); path(canvas,14,4,20,4,20,10,14,10,14,4); path(canvas,4,14,10,14,10,20,4,20,4,14); path(canvas,14,14,20,14,20,20,14,20,14,14); break;
+                case "album": path(canvas,4,3,20,3,20,21,4,21,4,3); canvas.drawCircle(12,12,4,paint); path(canvas,12,8,12,16); break;
+                case "chart": path(canvas,4,20,4,12,8,12,8,20); path(canvas,10,20,10,7,14,7,14,20); path(canvas,16,20,16,4,20,4,20,20); break;
                 case "library": path(canvas,4,5,4,20,9,20,9,5,4,5); path(canvas,13,5,13,20); path(canvas,17,4,21,19); break;
                 case "source": path(canvas,3,10,3,14); path(canvas,7,6,7,18); path(canvas,12,3,12,21); path(canvas,17,6,17,18); path(canvas,21,10,21,14); break;
                 case "note": path(canvas,10,17,10,5,20,3,20,15); path(canvas,10,8,20,6); canvas.drawOval(4,15,10,20,paint); canvas.drawOval(14,13,20,18,paint); break;

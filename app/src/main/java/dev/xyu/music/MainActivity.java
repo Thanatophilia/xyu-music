@@ -47,6 +47,18 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     private Ui ui;
     private int INK, MUTED, GREEN;
     private String libraryDetail = "";
+    private String discoveryDetail = "";
+    private String discoveryHeading = "";
+    private long discoveryRequest;
+    private boolean albumsLoaded;
+    private List<DiscoveryRepository.Album> newAlbums = new ArrayList<>();
+    private boolean albumsLoading;
+    private String albumsError = "";
+    private List<Track> discoveryTracks = new ArrayList<>();
+    private boolean discoveryLoading;
+    private String discoveryError = "";
+    private String loadedDiscoveryDetail = "";
+    private final List<CoverLoader> discoveryCovers = new ArrayList<>();
     private LinearLayout mini;
     private android.widget.ImageView miniArt;
     private android.widget.ImageButton miniToggle;
@@ -58,7 +70,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     private Library library;
     private PlaybackService service;
     private boolean bound, alive;
-    private int tab;
+    private int tab = 3;
     private String searchSource = "wy";
     private final SearchState searchState = new SearchState();
     private SearchRepository searchRepository;
@@ -70,7 +82,12 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     private TextView miniTitle, miniStatus;
     private boolean playerOpen;
     private final androidx.activity.OnBackPressedCallback playerBack = new androidx.activity.OnBackPressedCallback(false) {
-        @Override public void handleOnBackPressed() { if (playerOpen) playerOpen = false; else libraryDetail = ""; render(); }
+        @Override public void handleOnBackPressed() {
+            if (playerOpen) playerOpen = false;
+            else if (!discoveryDetail.isEmpty()) { discoveryRequest++; discoveryLoading = false; discoveryDetail = ""; }
+            else libraryDetail = "";
+            render();
+        }
     };
     private PlayerPage playerPage;
     private String exportText;
@@ -91,16 +108,16 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         getWindow().getDecorView().setSystemUiVisibility(flags);
         getWindow().setStatusBarColor(Color.TRANSPARENT); getWindow().setNavigationBarColor(ui.surface);
         searchSource = library.searchSource();
-        if (state != null) { tab = state.getInt("tab"); query = state.getString("query", ""); playerOpen = state.getBoolean("playerOpen"); libraryDetail = state.getString("libraryDetail",""); }
+        if (state != null) { tab = state.getInt("tab"); query = state.getString("query", ""); playerOpen = state.getBoolean("playerOpen"); libraryDetail = state.getString("libraryDetail",""); discoveryDetail = state.getString("discoveryDetail",""); discoveryHeading = state.getString("discoveryHeading",""); }
         bound = bindService(new Intent(this,PlaybackService.class).setAction("dev.xyu.music.BIND"),connection,BIND_AUTO_CREATE);
         render(); main.post(ticker);
     }
     @Override protected void onSaveInstanceState(Bundle state) {
-        super.onSaveInstanceState(state); state.putInt("tab",tab); state.putBoolean("playerOpen",playerOpen); state.putString("libraryDetail",libraryDetail);
+        super.onSaveInstanceState(state); state.putInt("tab",tab); state.putBoolean("playerOpen",playerOpen); state.putString("libraryDetail",libraryDetail); state.putString("discoveryDetail",discoveryDetail); state.putString("discoveryHeading",discoveryHeading);
         state.putString("query",searchInput == null ? query : searchInput.getText().toString());
     }
     @Override protected void onDestroy() {
-        alive = false; miniCover.cancel(); cancelSearch(); main.removeCallbacksAndMessages(null); worker.shutdownNow();
+        alive = false; miniCover.cancel(); clearDiscoveryCovers(); cancelSearch(); main.removeCallbacksAndMessages(null); worker.shutdownNow();
         if (service != null) service.unobserve(this); if (bound) unbindService(connection); super.onDestroy();
     }
     private int dp(int value) { return ui.dp(value); }
@@ -117,7 +134,8 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
     private void toast(String value) { Toast.makeText(this,value,Toast.LENGTH_SHORT).show(); }
     private void render() {
         if (!alive) return;
-        playerBack.setEnabled(playerOpen || !libraryDetail.isEmpty());
+        clearDiscoveryCovers();
+        playerBack.setEnabled(playerOpen || !libraryDetail.isEmpty() || !discoveryDetail.isEmpty());
         if (searchInput != null) query = searchInput.getText().toString();
         miniCover.cancel(); miniCoverKey = ""; miniTitle = null; mini = null; list = null; searchButton = null; searchInput = null; clearSearch = null;
         boolean detail = tab == 1 && !libraryDetail.isEmpty();
@@ -141,7 +159,9 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         }
         playerPage = null;
         LinearLayout heading = row(); heading.setPadding(dp(detail ? 8 : 20),dp(6),dp(12),dp(8));
-        String title = new String[]{"搜索","资料库","音源"}[tab];
+        String title = tab == 3 && !discoveryDetail.isEmpty() ? discoveryHeading : new String[]{"搜索","资料库","音源","发现"}[tab];
+        if (tab == 3 && !discoveryDetail.isEmpty())
+            heading.addView(ui.iconButton("back","返回发现",() -> { discoveryDetail = ""; render(); }),iconSize());
         if (detail) {
             title = libraryDetail.equals("@favorites") ? "收藏" : library.playlist(libraryDetail).optString("name");
             heading.addView(ui.iconButton("back","返回资料库",() -> { libraryDetail = ""; render(); }),iconSize());
@@ -158,7 +178,7 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(true); scroll.setVerticalScrollBarEnabled(false);
         body = column(); body.setPadding(dp(20),dp(8),dp(20),dp(24)); scroll.addView(body);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        if (tab == 0) renderSearch(); else if (tab == 1) renderLibrary(); else renderSources();
+        if (tab == 0) renderSearch(); else if (tab == 1) renderLibrary(); else if (tab == 2) renderSources(); else renderDiscovery();
         mini = row(); mini.setTag("mini-player"); mini.setPadding(dp(12),dp(10),dp(8),dp(10));
         GradientDrawable miniBackground = ui.shape(ui.surface,18); miniBackground.setStroke(dp(1),ui.line); mini.setBackground(miniBackground); mini.setElevation(dp(2));
         miniArt = ui.image("note",ui.accent); miniArt.setBackground(ui.shape(ui.tint,8)); miniArt.setClipToOutline(true); miniArt.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
@@ -171,13 +191,14 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         mini.addView(ui.iconButton("next","下一首",() -> { if (service != null) service.next(1); }),iconSize());
         LinearLayout.LayoutParams miniParams = new LinearLayout.LayoutParams(-1,-2); miniParams.setMargins(dp(12),dp(6),dp(12),dp(8)); root.addView(mini,miniParams);
         ui.divider(root,0); LinearLayout tabs = row(); tabs.setPadding(dp(8),dp(4),dp(8),dp(6)); tabs.setBackgroundColor(ui.surface);
-        String[] names = {"搜索","资料库","音源"}, icons = {"search","library","source"};
+        String[] names = {"发现","搜索","资料库","音源"}, icons = {"discover","search","library","source"};
+        int[] pages = {3,0,1,2};
         for (int i = 0; i < names.length; i++) {
-            int selected = i; LinearLayout item = column(); item.setTag("tab-" + i); item.setGravity(Gravity.CENTER); item.setMinimumHeight(dp(68));
-            int color = tab == i ? ui.accent : ui.secondary; item.addView(ui.image(icons[i],color),new LinearLayout.LayoutParams(dp(27),dp(27))); gap(item,4);
-            TextView caption = ui.text(names[i],16,color,tab == i); caption.setGravity(Gravity.CENTER); item.addView(caption);
-            item.setContentDescription(names[i]); item.setSelected(tab == i);
-            item.setBackground(ui.ripple(Color.TRANSPARENT,12)); item.setOnClickListener(v -> { tab = selected; libraryDetail = ""; render(); });
+            int selected = pages[i]; LinearLayout item = column(); item.setTag("tab-" + selected); item.setGravity(Gravity.CENTER); item.setMinimumHeight(dp(68));
+            int color = tab == selected ? ui.accent : ui.secondary; item.addView(ui.image(icons[i],color),new LinearLayout.LayoutParams(dp(27),dp(27))); gap(item,4);
+            TextView caption = ui.text(names[i],16,color,tab == selected); caption.setGravity(Gravity.CENTER); item.addView(caption);
+            item.setContentDescription(names[i]); item.setSelected(tab == selected);
+            item.setBackground(ui.ripple(Color.TRANSPARENT,12)); item.setOnClickListener(v -> { discoveryRequest++; discoveryLoading = false; tab = selected; libraryDetail = ""; discoveryDetail = ""; render(); });
             tabs.addView(item,new LinearLayout.LayoutParams(0,-2,1));
         }
         root.addView(tabs); setContentView(root); root.requestApplyInsets(); updatePlayer();
@@ -313,6 +334,106 @@ public final class MainActivity extends androidx.activity.ComponentActivity impl
         String playlist = tab == 1 && !libraryDetail.isEmpty() && !libraryDetail.equals("@favorites") ? libraryDetail : null;
         item.addView(ui.iconButton("more",track.title() + " 的更多操作",() -> trackMenu(track,playlist)),iconSize()); container.addView(item); ui.divider(container,64);
     }
+    private void openDiscovery(String key,String title) {
+        discoveryRequest++; discoveryLoading = false; discoveryDetail = key; discoveryHeading = title; discoveryTracks.clear(); discoveryError = ""; loadedDiscoveryDetail = ""; render();
+    }
+    private void renderDiscovery() {
+        if (!discoveryDetail.isEmpty()) { renderDiscoveryDetail(); return; }
+        LinearLayout hero = column(); hero.setPadding(dp(20),dp(22),dp(20),dp(20)); hero.setBackground(ui.shape(ui.tint,20));
+        hero.addView(text("今天想听点什么？",26,INK,true)); gap(hero,8);
+        hero.addView(text("热歌、新歌、榜单和专辑，为你继续发现。",17,MUTED,false)); gap(hero,14);
+        hero.addView(ui.primary("打开热歌榜  ›",() -> openDiscovery("chart:3778678","热歌榜")));
+        body.addView(hero); gap(body,24);
+        LinearLayout section = row(); section.addView(text("音乐榜单",22,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+        section.addView(ui.plain("全部榜单  ›",() -> openDiscovery("charts","排行榜"))); body.addView(section); gap(body,12);
+        LinearLayout rowOne = row(), rowTwo = row();
+        discoveryChartTile(rowOne,DiscoveryRepository.CHARTS[0],"热歌精选",ui.tint);
+        discoveryChartTile(rowOne,DiscoveryRepository.CHARTS[1],"近期上升",ui.fill);
+        discoveryChartTile(rowTwo,DiscoveryRepository.CHARTS[2],"最新发布",ui.fill);
+        discoveryChartTile(rowTwo,DiscoveryRepository.CHARTS[3],"原创音乐",ui.tint);
+        body.addView(rowOne); gap(body,10); body.addView(rowTwo); gap(body,24);
+        LinearLayout albumsHeader = row(); albumsHeader.addView(text("新专辑",22,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+        albumsHeader.addView(ui.plain("更多  ›",() -> openDiscovery("albums","新专辑"))); body.addView(albumsHeader); gap(body,12);
+        if (albumsLoading) body.addView(text("正在获取新专辑…",17,MUTED,false));
+        else if (!albumsError.isEmpty()) { body.addView(text(albumsError,17,MUTED,false)); body.addView(ui.plain("重试",this::retryNewAlbums)); }
+        else if (!albumsLoaded) { body.addView(text("正在获取新专辑…",17,MUTED,false)); loadNewAlbums(); }
+        else if (newAlbums.isEmpty()) body.addView(text("暂时没有专辑信息",17,MUTED,false));
+        else { LinearLayout albums = column(); for (int i = 0; i < Math.min(5,newAlbums.size()); i++) albumRow(albums,newAlbums.get(i)); body.addView(albums); }
+        gap(body,24);
+        LinearLayout listsHeader = row(); listsHeader.addView(text("我的歌单",22,INK,true),new LinearLayout.LayoutParams(0,-2,1));
+        listsHeader.addView(ui.plain("管理  ›",() -> { tab = 1; discoveryDetail = ""; render(); })); body.addView(listsHeader); gap(body,12);
+        JSONArray playlists = library.playlists();
+        if (playlists.length() == 0) { body.addView(ui.navigationRow("plus","创建你的第一个歌单","",() -> { tab = 1; discoveryDetail = ""; playlistName(null,null); })); }
+        else { LinearLayout group = ui.group(); for (int i = 0; i < Math.min(4,playlists.length()); i++) {
+            JSONObject playlist = playlists.optJSONObject(i); if (playlist == null) continue; if (group.getChildCount() > 0) ui.divider(group,54);
+            JSONArray tracks = playlist.optJSONArray("tracks"); int count = tracks == null ? 0 : tracks.length(); String id = playlist.optString("id");
+            group.addView(ui.navigationRow("folder",playlist.optString("name"),count + " 首",() -> showPlaylist(id)));
+        } body.addView(group); }
+    }
+    private void discoveryChartTile(LinearLayout container,DiscoveryRepository.Chart chart,String subtitle,int color) {
+        LinearLayout tile = column(); tile.setGravity(Gravity.CENTER_VERTICAL); tile.setPadding(dp(16),dp(15),dp(12),dp(14)); tile.setBackground(ui.ripple(color,14));
+        tile.addView(text(chart.name,19,INK,true)); gap(tile,5); TextView hint = text(subtitle,17,MUTED,false); ellipsize(hint,1); tile.addView(hint);
+        tile.setOnClickListener(v -> openDiscovery("chart:" + chart.id,chart.name)); LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,-2,1);
+        if (container.getChildCount() > 0) params.leftMargin = dp(10); container.addView(tile,params);
+    }
+    private void albumRow(LinearLayout container,DiscoveryRepository.Album album) {
+        LinearLayout item = row(); item.setMinimumHeight(dp(82)); item.setPadding(0,dp(8),0,dp(8)); item.setBackground(ui.ripple(Color.TRANSPARENT,10));
+        android.widget.ImageView cover = ui.image("album",ui.accent); cover.setBackground(ui.shape(ui.fill,8)); cover.setClipToOutline(true);
+        item.addView(cover,new LinearLayout.LayoutParams(dp(62),dp(62))); loadDiscoveryCover(album.cover,cover);
+        LinearLayout labels = column(); labels.setPadding(dp(12),0,dp(4),0); TextView name = text(album.name,17,INK,true); ellipsize(name,1); labels.addView(name);
+        TextView artist = text(album.artist.isEmpty() ? "专辑" : album.artist,17,MUTED,false); ellipsize(artist,1); labels.addView(artist);
+        item.addView(labels,new LinearLayout.LayoutParams(0,-2,1)); item.addView(ui.image("chevron",MUTED),new LinearLayout.LayoutParams(dp(22),dp(22)));
+        item.setOnClickListener(v -> openDiscovery("album:" + album.id,album.name)); container.addView(item); ui.divider(container,74);
+    }
+    private void renderDiscoveryDetail() {
+        if (discoveryDetail.equals("charts")) {
+            body.addView(text("查看各类热门歌曲榜单。",17,MUTED,false)); gap(body,12); LinearLayout group = ui.group();
+            for (DiscoveryRepository.Chart chart : DiscoveryRepository.CHARTS) { if (group.getChildCount() > 0) ui.divider(group,54);
+                group.addView(ui.navigationRow("chart",chart.name,chart.description,() -> openDiscovery("chart:" + chart.id,chart.name))); } body.addView(group); return;
+        }
+        if (discoveryDetail.equals("albums")) {
+            if (albumsLoading) body.addView(text("正在获取新专辑…",17,MUTED,false));
+            else if (!albumsError.isEmpty()) { body.addView(text(albumsError,17,MUTED,false)); body.addView(ui.primary("重试",this::retryNewAlbums)); }
+            else if (!albumsLoaded) { body.addView(text("正在获取新专辑…",17,MUTED,false)); loadNewAlbums(); }
+            else if (newAlbums.isEmpty()) body.addView(ui.empty("album","暂无专辑"));
+            else { LinearLayout group = ui.group(); for (DiscoveryRepository.Album album : newAlbums) albumRow(group,album); body.addView(group); } return;
+        }
+        if (discoveryDetail.startsWith("chart:") || discoveryDetail.startsWith("album:")) {
+            if (discoveryDetail.startsWith("chart:")) body.addView(text("网易云音乐 · 实时榜单",17,MUTED,false));
+            else { DiscoveryRepository.Album album = albumById(discoveryDetail.substring(6)); if (album != null) {
+                LinearLayout coverBlock = column(); coverBlock.setGravity(Gravity.CENTER); coverBlock.setPadding(dp(20),dp(14),dp(20),dp(22));
+                android.widget.ImageView cover = ui.image("album",ui.accent); cover.setBackground(ui.shape(ui.fill,18)); cover.setClipToOutline(true);
+                coverBlock.addView(cover,new LinearLayout.LayoutParams(dp(170),dp(170))); loadDiscoveryCover(album.cover,cover);
+                gap(coverBlock,12); coverBlock.addView(text(album.artist,18,MUTED,true)); if (!album.date.isEmpty()) coverBlock.addView(text(album.date,17,MUTED,false));
+                body.addView(coverBlock);
+            } }
+            if (discoveryLoading) body.addView(text("正在加载歌曲…",17,MUTED,false));
+            else if (!discoveryError.isEmpty()) { body.addView(text(discoveryError,17,MUTED,false)); body.addView(ui.primary("重试",() -> retryDiscoverySongs(discoveryDetail))); }
+            else if (loadedDiscoveryDetail.isEmpty()) { body.addView(text("正在加载歌曲…",17,MUTED,false)); loadDiscoverySongs(discoveryDetail); }
+            else if (discoveryTracks.isEmpty()) body.addView(ui.empty("note","暂无歌曲"));
+            else { body.addView(ui.primary("播放全部",() -> { if (service != null) service.replaceQueue(discoveryTracks); }),new LinearLayout.LayoutParams(-1,-2)); gap(body,12); for (Track track : discoveryTracks) trackCard(body,track); }
+        }
+    }
+    private DiscoveryRepository.Album albumById(String id) { for (DiscoveryRepository.Album album : newAlbums) if (album.id.equals(id)) return album; return null; }
+    private void loadNewAlbums() {
+        if (albumsLoading) return; albumsLoading = true; albumsError = "";
+        worker.execute(() -> { try { List<DiscoveryRepository.Album> result = new DiscoveryRepository().newAlbums(); main.post(() -> { if (!alive) return; newAlbums = result; albumsLoaded = true; albumsLoading = false; albumsError = ""; render(); }); }
+            catch (Exception error) { main.post(() -> { if (!alive) return; albumsLoading = false; albumsError = "新专辑加载失败：" + error.getMessage(); render(); }); } });
+    }
+    private void retryNewAlbums() { loadNewAlbums(); render(); }
+    private void retryDiscoverySongs(String key) { loadDiscoverySongs(key); render(); }
+    private void loadDiscoverySongs(String key) {
+        if (discoveryLoading) return; discoveryLoading = true; discoveryError = ""; discoveryTracks.clear(); long token = ++discoveryRequest;
+        worker.execute(() -> { try { DiscoveryRepository repository = new DiscoveryRepository(); List<Track> result = key.startsWith("chart:")
+                    ? repository.chartSongs(key.substring(6)) : repository.albumSongs(key.substring(6));
+            main.post(() -> { if (!alive || token != discoveryRequest) return; discoveryTracks = result; loadedDiscoveryDetail = key; discoveryLoading = false; discoveryError = ""; render(); }); }
+            catch (Exception error) { main.post(() -> { if (!alive || token != discoveryRequest) return; discoveryLoading = false; discoveryError = "歌曲加载失败：" + error.getMessage(); render(); }); } });
+    }
+    private void loadDiscoveryCover(String url,android.widget.ImageView image) {
+        if (url == null || url.isEmpty()) return; CoverLoader loader = new CoverLoader(); discoveryCovers.add(loader);
+        loader.load(url,bitmap -> { if (bitmap != null && image.getParent() != null) image.setImageBitmap(bitmap); });
+    }
+    private void clearDiscoveryCovers() { for (CoverLoader loader : discoveryCovers) loader.cancel(); discoveryCovers.clear(); }
     private void trackMenu(Track track,String playlist) {
         List<String> actions = new ArrayList<>(); actions.add("播放"); actions.add(library.favorite(track) ? "取消收藏" : "收藏"); actions.add("加入队列"); actions.add("加入歌单");
         if (playlist != null) actions.add("从歌单移除");

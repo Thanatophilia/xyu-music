@@ -271,6 +271,7 @@ public final class SearchRepository {
         if (info.optString("name").trim().isEmpty()) return null;
         return new Track(source, info);
     }
+    static Track normalizeNetEase(JSONObject raw) throws Exception { return normalize("wy", raw); }
     private static String singers(JSONArray artists) {
         StringBuilder result = new StringBuilder();
         if (artists != null) for (int i = 0; i < artists.length(); i++) {
